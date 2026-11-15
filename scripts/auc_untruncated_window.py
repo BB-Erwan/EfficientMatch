@@ -22,7 +22,7 @@ for axis in ['time', 'flops']:
             curves, stops = {}, []
             for m in methods:
                 data, wf = runs[m]
-                xs, accs = ra.held_curve(data, wf, m, ds, axis, 120)
+                xs, accs = ra.held_curve(data, wf, m, ds, axis, 120, rdir)
                 curves[m] = (xs, accs)
                 hit = [x for x, a in zip(xs, accs) if a >= tgt]
                 if hit:

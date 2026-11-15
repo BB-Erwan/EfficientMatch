@@ -146,7 +146,7 @@ def main():
         elif args.xaxis == "steps":
             xvals = d["step"]
         else:
-            gflops_per_it = gflops_for(label, wf)
+            gflops_per_it = gflops_for(fname.replace("_metrics.json", ""), wf, None, result_dir)
             if gflops_per_it is None:
                 print(f"WARNING: no GFLOPs/iteration entry for '{label}' at wf={wf}, skipping")
                 continue

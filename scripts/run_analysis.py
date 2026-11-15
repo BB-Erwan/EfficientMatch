@@ -114,9 +114,35 @@ def freematch_extra_flops_per_iter(name, dataset, mu=3, batch_size_l=64):
     return freematch_threshold_flops(batch_size_l * mu, num_classes, svhn_clamp)
 
 
-def gflops_for(name, widen_factor, dataset=None):
+def regmixmatch_exact_gflops(name, widen_factor, result_dir):
+    """Mean GFLOPs per iteration of RegMixMatch's default (filtered) path, or None.
+    GFLOPS_PER_IT["regmixmatch"] counts the second pass on the full mixed batch (B + mu*B), an
+    upper bound: the filtered path mixes only the confident pool, whose size varies per step. The
+    main runs did not log that size; the `_poolsize` reruns of the same config and seed did
+    (mixed_samples_cum). This returns the per-image cost times (B + 2*mu*B + mean mixed samples
+    per step of the rerun), for the main run `regmixmatch_ema[_wfN]` only."""
+    if result_dir is None or name.replace("_ema", "").split("_wf")[0] != "regmixmatch":
+        return None
+    full = GFLOPS_PER_IT.get(widen_factor, {}).get("regmixmatch")
+    suffix = f"_wf{widen_factor}" if f"_wf{widen_factor}" in name else ""
+    path = os.path.join(result_dir, f"regmixmatch_ema{suffix}_poolsize_metrics.json")
+    if full is None or not os.path.exists(path):
+        return None
+    with open(path) as fh:
+        data = json.load(fh)
+    b, mu = 64, 7
+    per_image = full / (b + 2 * mu * b + b + mu * b)
+    mixed_per_step = data["mixed_samples_cum"][-1] / data["step"][-1]
+    return per_image * (b + 2 * mu * b + mixed_per_step)
+
+
+def gflops_for(name, widen_factor, dataset=None, result_dir=None):
     """GFLOPs per iteration for a result name. Pass `dataset` to include the (tiny but non-zero)
-    FreeMatch-thresholding overhead for efficientmatch_freematch runs."""
+    FreeMatch-thresholding overhead for efficientmatch_freematch runs. Pass `result_dir` to use the
+    exact cost of RegMixMatch's filtered path (see regmixmatch_exact_gflops)."""
+    exact = regmixmatch_exact_gflops(name, widen_factor, result_dir)
+    if exact is not None:
+        return exact
     table = GFLOPS_PER_IT.get(widen_factor, {})
     n = name.replace("_ema", "")
     base = None
@@ -189,7 +215,7 @@ def cmd_compare(args):
         eval_s = EVAL_SECONDS.get(wf)
         idx, step, acc, time_s = best_point(data)
         n_evals = idx + 1
-        gflops_it = gflops_for(name, wf, dataset)
+        gflops_it = gflops_for(name, wf, dataset, result_dir)
         tflops = gflops_it * step / 1000 if gflops_it else None
         corr = corrected_minutes(time_s, n_evals, eval_s) if eval_s else None
         rows.append((name, wf, acc, step, time_s / 60, corr, tflops, n_evals))
@@ -272,11 +298,11 @@ def cmd_at_acc(args):
 MAIN_METHODS = ["efficientmatch_ema", "fixmatch_ema", "flexmatch_ema", "mixmatch_ema", "regmixmatch_ema"]
 
 
-def held_curve(data, wf, name, dataset, axis, cap_minutes):
+def held_curve(data, wf, name, dataset, axis, cap_minutes, result_dir=None):
     """(x, acc) points of one run along corrected minutes or PFLOPs, keeping only evaluations made
     within cap_minutes of raw time (the protocol's budget). Returns None if a cost is unknown."""
     eval_s = EVAL_SECONDS.get(wf)
-    gflops_it = gflops_for(name, wf, dataset)
+    gflops_it = gflops_for(name, wf, dataset, result_dir)
     xs, accs = [], []
     for i, (step, acc, t) in enumerate(zip(data["step"], data["test_acc"], data["time_elapsed"])):
         if cap_minutes is not None and t / 60 > cap_minutes:
@@ -327,7 +353,7 @@ def cmd_auc(args):
                 print(f"  {m:<24} missing")
                 continue
             data, wf = runs[m]
-            curve = held_curve(data, wf, m, args.dataset, args.axis, args.cap_minutes)
+            curve = held_curve(data, wf, m, args.dataset, args.axis, args.cap_minutes, result_dir)
             if curve is None or not curve[0]:
                 print(f"  {m:<24} no cost constant or no point within the cap")
                 continue
