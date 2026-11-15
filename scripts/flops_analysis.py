@@ -209,8 +209,10 @@ def efficientmatch_freematch_iter_flops(model, device, mu=None, num_classes=NUM_
 
 
 def regmixmatch_iter_flops(model, device, mu=None):
-    """As actually run in this repo (--static_shapes True, --disab_cam True, the defaults used
-    for every regmixmatch experiment): 2 forward+backward calls, no separate no_grad pseudo-label
+    """Upper bound for the default path (--static_shapes False): the second pass is counted on the
+    full labeled+unlabeled batch, while the default path mixes only the confident pool, whose size
+    varies per step (logged as mixed_samples_cum). Exact for --static_shapes True, used only by the
+    mu=3 comparison. With --disab_cam True (default): 2 forward+backward calls, no separate no_grad pseudo-label
     pass -- the first forward already yields the pseudo-labels as a slice of its own output.
     1) model(cat(x_l, x_u_w, x_u_s)): B + 2*mu*B.
     2) model(mixed_x) where mixed_x = resizemix(cat(x_l, x_u_s)): B + mu*B (static_shapes mixes
