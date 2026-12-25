@@ -184,7 +184,8 @@ def run_regmixmatch():
     labeled_ds, unlabeled_ds = split_labeled_unlabeled(train_ds, num_classes, args.num_labeled)
     logger.info(f"Labeled class distribution: {class_counts(labeled_ds, num_classes)}")
 
-    norm_transform, weak_transform, strong_transform = build_transforms(mean, std, image_size(args.dataset))
+    norm_transform, weak_transform, strong_transform = build_transforms(
+        mean, std, image_size(args.dataset), args.per_image_augment)
     optimized = args.optimized
     batch_size_l = 64
     mu = args.mu
@@ -214,7 +215,7 @@ def run_regmixmatch():
     alpha_l = args.alpha_l
     confident_pool_full = (args.num_labeled / num_classes) >= 100  # rich-label regime: mix confident pool + labeled data
 
-    method_name = "regmixmatch" + ("_noclamp" if not args.svhn_clamp else "") + (f"_mu{args.mu}" if args.mu != 7 else "") + ("_ema" if args.use_ema else "") + (f"_wf{args.widen_factor}" if args.widen_factor != 2 else "") + (f"_{args.tag}" if args.tag else "")
+    method_name = "regmixmatch" + ("_noclamp" if not args.svhn_clamp else "") + (f"_mu{args.mu}" if args.mu != 7 else "") + ("_ema" if args.use_ema else "") + (f"_wf{args.widen_factor}" if args.widen_factor != 2 else "") + ("_perimg" if args.per_image_augment else "") + (f"_{args.tag}" if args.tag else "")
 
     path = results_path(args, method_name)
 

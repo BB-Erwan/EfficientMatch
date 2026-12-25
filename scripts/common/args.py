@@ -19,7 +19,7 @@ def str2bool(v):
 
 
 def add_common_args(parser):
-    """The 18 options every method accepts, with identical meaning and defaults."""
+    """The 19 options every method accepts, with identical meaning and defaults."""
     data = parser.add_argument_group("data")
     data.add_argument("--dataset", type=str, default="cifar10", choices=["cifar10", "cifar100", "svhn", "stl10",
                                                                               "tinyimagenet", "tinyimagenet32"])
@@ -28,6 +28,11 @@ def add_common_args(parser):
     data.add_argument("--seed", type=int, default=42,
                       help="Seeds the labeled/unlabeled split and the weight initialisation. The paper "
                            "uses 2312, 0308 and 2701; the split it produces is what varies most between seeds.")
+
+    data.add_argument("--per_image_augment", type=str2bool, default=False,
+                      help="Draw the flip, crop and RandAugment parameters independently for each image, as "
+                           "published FixMatch does, instead of once per batch as in every run of the paper. "
+                           "Results are written as *_perimg.")
 
     model = parser.add_argument_group("model")
     model.add_argument("--model", type=str, default="wideresnet", choices=["wideresnet", "resnet18"],

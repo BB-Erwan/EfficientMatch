@@ -10,9 +10,12 @@ except where stated.
 transforms applied to the whole batch tensor, on the CPU, just before it is moved to the GPU. Given
 a batch, these transforms draw their random parameters once: every image in it receives the same
 flip, the same crop and the same RandAugment operations. FixMatch, as published, draws them per
-image. All five methods are treated identically, so the comparison is unaffected, but absolute
-accuracies may differ from those reported with per-image augmentation. The notebooks expose the
-per-image variant as `PER_SAMPLE_AUGMENT` (`scripts/common/data.py`).
+image. All five methods are treated identically, but this does not guarantee that the comparison
+between them is unaffected: Mixup draws its partners and coefficients per image, so it adds a
+within-batch diversity that the other channels lack here. Absolute accuracies may also differ from
+those reported with per-image augmentation. `--per_image_augment True` draws the augmentations per
+image in every script (`scripts/common/data.py`), and writes its results as `*_perimg`; the
+notebooks expose the same choice as `PER_SAMPLE_AUGMENT`.
 
 **Evaluation period.** The code evaluates every 500 iterations (`--test_period`); the paper states
 512.

@@ -71,7 +71,8 @@ def run_mixmatch():
     labeled_ds, unlabeled_ds = split_labeled_unlabeled(train_ds, num_classes, args.num_labeled)
     logger.info(f"Labeled class distribution: {class_counts(labeled_ds, num_classes)}")
 
-    norm_transform, weak_transform, _ = build_transforms(mean, std, image_size(args.dataset))
+    norm_transform, weak_transform, _ = build_transforms(
+        mean, std, image_size(args.dataset), args.per_image_augment)
     batch_size_l = 64
     labeled_loader, unlabeled_loader, test_loader, unlabeled_ds = build_loaders(
         labeled_ds, unlabeled_ds, test_ds, norm_transform, batch_size_l, MU, args.optimized)
@@ -83,6 +84,7 @@ def run_mixmatch():
                    + ("_ema" if args.use_ema else "")
                    + ("_lxmixed" if args.lx_target == "mixed" else "")
                    + (f"_wf{args.widen_factor}" if args.widen_factor != 2 else "")
+                   + ("_perimg" if args.per_image_augment else "")
                    + (f"_{args.tag}" if args.tag else ""))
     path = results_path(args, method_name)
 

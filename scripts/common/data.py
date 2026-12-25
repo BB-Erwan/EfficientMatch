@@ -162,7 +162,58 @@ def class_counts(labeled_ds, num_classes):
     return counts
 
 
-def build_transforms(mean, std, size=32):
+class PerImageRandAugment(v2.RandAugment):
+    """RandAugment on a batch tensor, with operations and signs drawn independently for each image.
+
+    The operations are those of v2.RandAugment. At a fixed magnitude an operation has at most two
+    settings (its sign), so the images that drew the same one are transformed together: the result
+    is that of transforming the images one by one, without the cost.
+    """
+
+    def forward(self, x):
+        n, _, height, width = x.shape
+        space = list(self._AUGMENTATION_SPACE.items())
+        for _ in range(self.num_ops):
+            ops = torch.randint(len(space), (n,))
+            negative = torch.rand(n) <= 0.5
+            out = x.clone()
+            for op in ops.unique().tolist():
+                name, (magnitudes_fn, signed) = space[op]
+                magnitudes = magnitudes_fn(self.num_magnitude_bins, height, width)
+                magnitude = 0.0 if magnitudes is None else float(magnitudes[self.magnitude])
+                chosen = ops == op
+                groups = ([(chosen & ~negative, magnitude), (chosen & negative, -magnitude)] if signed
+                          else [(chosen, magnitude)])
+                for group, value in groups:
+                    if group.any():
+                        out[group] = self._apply_image_or_video_transform(
+                            x[group], name, value, interpolation=self.interpolation, fill=self._fill)
+            x = out
+        return x
+
+
+class PerImageFlipCrop(torch.nn.Module):
+    """Horizontal flip (p = 0.5) and zero-padded random crop, drawn independently for each image."""
+
+    def __init__(self, size, padding):
+        super().__init__()
+        self.size, self.padding = size, padding
+
+    def forward(self, x):
+        n = x.size(0)
+        flip = torch.rand(n) < 0.5
+        x = torch.where(flip.view(-1, 1, 1, 1), x.flip(-1), x)
+        x = torch.nn.functional.pad(x, [self.padding] * 4)
+        top = torch.randint(2 * self.padding + 1, (n, 1))
+        left = torch.randint(2 * self.padding + 1, (n, 1))
+        rows = (top + torch.arange(self.size)).view(n, 1, self.size, 1)
+        cols = (left + torch.arange(self.size)).view(n, 1, 1, self.size)
+        images = torch.arange(n).view(n, 1, 1, 1)
+        channels = torch.arange(x.size(1)).view(1, -1, 1, 1)
+        return x[images, channels, rows, cols]
+
+
+def build_transforms(mean, std, size=32, per_image=False):
     """(normalise-only, weak, strong).
 
     Weak is the standard flip-and-crop; strong prepends RandAugment. Both are applied on the CPU to
@@ -171,12 +222,18 @@ def build_transforms(mean, std, size=32):
 
     Given a batch tensor, these v2 transforms draw their random parameters once for the whole batch:
     every image in it gets the same flip, the same crop and the same RandAugment operations. Every
-    run of the paper was made this way, for every method alike.
+    run of the paper was made this way, for every method alike. With `per_image`, every image gets
+    its own draw, as in the published FixMatch; the distribution of each image is unchanged.
 
     `size` is the image side (see image_size); the crop padding is size/8, i.e. 4 px at 32 px.
     """
     pad = size // 8
     norm = transforms.Compose([transforms.ToTensor(), transforms.Normalize(mean, std)])
+    if per_image:
+        flip_crop = PerImageFlipCrop(size, pad)
+        normalize = v2.Normalize(mean, std)
+        return (norm, v2.Compose([flip_crop, normalize]),
+                v2.Compose([PerImageRandAugment(num_ops=3, magnitude=5), flip_crop, normalize]))
     weak = v2.Compose([
         v2.ToImage(),
         v2.RandomHorizontalFlip(),

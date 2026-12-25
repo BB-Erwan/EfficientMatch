@@ -92,7 +92,8 @@ def run_fast_fixmatch():
     labeled_ds, unlabeled_ds = split_labeled_unlabeled(train_ds, num_classes, args.num_labeled)
     logger.info(f"Labeled class distribution: {class_counts(labeled_ds, num_classes)}")
 
-    norm_transform, weak_transform, strong_transform = build_transforms(mean, std, image_size(args.dataset))
+    norm_transform, weak_transform, strong_transform = build_transforms(
+        mean, std, image_size(args.dataset), args.per_image_augment)
     batch_size_l = 64
     max_u_batch = batch_size_l * args.mu
     labeled_loader, unlabeled_loader, test_loader, unlabeled_ds = build_loaders(
@@ -128,6 +129,7 @@ def run_fast_fixmatch():
                    + ("_lamlab" if args.full and args.lambda_ref == "labeled" else "")
                    + ("" if args.compile else "_eager")
                    + (f"_wf{args.widen_factor}" if args.widen_factor != 2 else "")
+                   + ("_perimg" if args.per_image_augment else "")
                    + (f"_{args.tag}" if args.tag else ""))
     path = results_path(args, method_name)
 
